@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake</title>
+<style>
+  :root {
+    --fond: #1f3d36;
+    --clair: #f4f1de;
+    --discret: #b5c9bd;
+    --accent: #ffcf56;
+    --encre: #18302b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: var(--fond);
+    color: var(--clair);
+    font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  }
+  main { width: min(100%, 560px, max(260px, 100vh - 170px)); }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 12px;
+  }
+  h1 { margin: 0 auto 0 0; font-size: 1.75rem; }
+  .compteur { color: var(--discret); }
+  .compteur span {
+    color: var(--clair);
+    font-size: 1.25rem;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+  }
+  button {
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--encre);
+    font: inherit;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  button:hover { background: #ffdc85; }
+  button:focus-visible { outline: 3px solid var(--clair); outline-offset: 3px; }
+  #pause { background: #315a50; color: var(--clair); }
+  #pause:hover { background: #3d6d61; }
+  #pause:disabled { opacity: .45; cursor: default; }
+  #plateau {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 10px;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  #ecran {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 20px;
+    text-align: center;
+    background: rgb(24 48 43 / .82);
+  }
+  #ecran[hidden] { display: none; }
+  #titre { margin: 0; font-size: 1.9rem; }
+  #message { margin: 0; line-height: 1.5; }
+  @media (max-width: 440px) {
+    header { gap: 12px; }
+    h1 { font-size: 1.3rem; }
+    .compteur { font-size: .8rem; text-align: center; }
+    .compteur span { display: block; }
+    #pause { padding: 0 12px; }
+  }
+  .aide { margin: 12px 0 0; color: var(--discret); font-size: .9rem; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Snake</h1>
+    <div class="compteur">Score <span id="score">0</span></div>
+    <div class="compteur">Record <span id="record">0</span></div>
+    <button id="pause" type="button" disabled>Pause</button>
+  </header>
+  <div id="plateau">
+    <canvas id="jeu" role="img" aria-label="Plateau de jeu Snake"></canvas>
+    <div id="ecran">
+      <div role="status">
+        <h2 id="titre"></h2>
+        <p id="message"></p>
+      </div>
+      <button id="action" type="button"></button>
+    </div>
+  </div>
+  <p class="aide">Flèches, ZQSD ou glissement du doigt pour bouger. Espace pour la pause.</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const canvas = $('jeu');
+const ctx = canvas.getContext('2d');
+
+// Réglages
+const N = 17;               // 17 x 17 cases
+const DUREE_DEPART = 150;   // millisecondes par case au début
+const DUREE_MIN = 75;       // vitesse maximale
+const GAIN = 2;             // millisecondes gagnées par pomme
+const GLISSEMENT = 24;      // distance minimale d'un glissement, en pixels
+const CLE_RECORD = 'snake-record';
+
+const DIRECTIONS = {
+  haut: { x: 0, y: -1 }, bas: { x: 0, y: 1 },
+  gauche: { x: -1, y: 0 }, droite: { x: 1, y: 0 }
+};
+// e.code désigne la position physique : ZQSD en AZERTY, WASD en QWERTY.
+const TOUCHES = {
+  ArrowUp: 'haut', ArrowDown: 'bas', ArrowLeft: 'gauche', ArrowRight: 'droite',
+  KeyW: 'haut', KeyS: 'bas', KeyA: 'gauche', KeyD: 'droite'
+};
+const mouvementReduit = matchMedia('(prefers-reduced-motion: reduce)');
+
+let etat;           // 'pret', 'jeu', 'pause' ou 'fini'
+let serpent, ancienneQueue, direction, virages, pomme, score;
+let accumulateur;   // temps écoulé depuis le dernier déplacement
+let dernierTemps = 0;
+let record = lireRecord();
+
+// Le stockage peut être bloqué par le navigateur : le jeu marche sans.
+function lireRecord() {
+  try { return Number(localStorage.getItem(CLE_RECORD)) || 0; } catch { return 0; }
+}
+function sauverRecord() {
+  try { localStorage.setItem(CLE_RECORD, record); } catch { /* sans gravité */ }
+}
+
+const identiques = (a, b) => a.x === b.x && a.y === b.y;
+const duree = () => Math.max(DUREE_MIN, DUREE_DEPART - score * GAIN);
+
+function afficherScore() {
+  $('score').textContent = score;
+  $('record').textContent = record;
+}
+
+function afficherEcran(titre, message, action) {
+  $('titre').textContent = titre;
+  $('message').textContent = message;
+  $('action').textContent = action;
+  $('ecran').hidden = false;
+}
+
+function nouvellePomme() {
+  const libres = [];
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const c = { x, y };
+      if (!serpent.some(s => identiques(s, c))) libres.push(c);
+    }
+  }
+  pomme = libres.length ? libres[Math.floor(Math.random() * libres.length)] : null;
+}
+
+function reinitialiser() {
+  serpent = [{ x: 8, y: 8 }, { x: 7, y: 8 }, { x: 6, y: 8 }];
+  ancienneQueue = null;
+  direction = DIRECTIONS.droite;
+  virages = [];
+  score = 0;
+  accumulateur = duree();
+  nouvellePomme();
+  afficherScore();
+}
+
+function jouer() {
+  if (etat === 'jeu') return;
+  if (etat === 'fini') reinitialiser();
+  etat = 'jeu';
+  $('ecran').hidden = true;
+  $('pause').disabled = false;
+}
+
+function mettreEnPause() {
+  if (etat !== 'jeu') return;
+  etat = 'pause';
+  $('pause').disabled = true;
+  afficherEcran('Pause', `Score : ${score}`, 'Reprendre');
+}
+
+function terminer(gagne) {
+  etat = 'fini';
+  accumulateur = duree();
+  $('pause').disabled = true;
+  const nouveauRecord = score > record;
+  if (nouveauRecord) {
+    record = score;
+    sauverRecord();
+    afficherScore();
+  }
+  afficherEcran(
+    gagne ? 'Gagné, plateau rempli !' : 'Perdu !',
+    nouveauRecord ? `Nouveau record : ${score}` : `Score : ${score}`,
+    'Rejouer'
+  );
+}
+
+function tourner(nom) {
+  if (etat === 'fini') return;
+  const d = DIRECTIONS[nom];
+  // On garde deux virages d'avance pour ne perdre aucune touche rapide.
+  const precedente = virages.at(-1) ?? direction;
+  const memeAxe = (d.x === 0) === (precedente.x === 0);
+  if (!memeAxe && virages.length < 2) virages.push(d);
+  jouer();
+}
+
+function avancer() {
+  direction = virages.shift() ?? direction;
+  const tete = { x: serpent[0].x + direction.x, y: serpent[0].y + direction.y };
+  const mange = pomme !== null && identiques(tete, pomme);
+  const mur = tete.x < 0 || tete.y < 0 || tete.x >= N || tete.y >= N;
+  // Sans pomme, la queue libère sa case : on peut y entrer.
+  const corps = mange ? serpent : serpent.slice(0, -1);
+  if (mur || corps.some(s => identiques(s, tete))) {
+    terminer(false);
+    return;
+  }
+  serpent.unshift(tete);
+  if (mange) {
+    ancienneQueue = null;
+    score++;
+    afficherScore();
+    nouvellePomme();
+    if (!pomme) terminer(true);
+  } else {
+    ancienneQueue = serpent.pop();
+  }
+}
+
+function disque(x, y, rayon, couleur) {
+  ctx.fillStyle = couleur;
+  ctx.beginPath();
+  ctx.arc(x, y, rayon, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function dessiner() {
+  // Une unité de dessin = une case.
+  ctx.setTransform(canvas.width / N, 0, 0, canvas.height / N, 0, 0);
+  ctx.fillStyle = '#dce8b8';
+  ctx.fillRect(0, 0, N, N);
+  ctx.fillStyle = '#d1dfa7';
+  for (let y = 0; y < N; y++) {
+    for (let x = y % 2; x < N; x += 2) ctx.fillRect(x, y, 1, 1);
+  }
+
+  if (pomme) {
+    const x = pomme.x + .5, y = pomme.y + .55;
+    disque(x, y, .35, '#d43d2a');
+    disque(x - .12, y - .12, .08, '#f59a86');
+    ctx.strokeStyle = '#5b3a1e';
+    ctx.lineWidth = .08;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y - .3);
+    ctx.lineTo(x + .08, y - .48);
+    ctx.stroke();
+  }
+
+  // La tête et la queue glissent d'une case à l'autre.
+  const t = mouvementReduit.matches ? 1 : Math.min(1, accumulateur / duree());
+  const entre = (a, b) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  const tete = entre(serpent[1], serpent[0]);
+  const points = [tete, ...serpent.slice(1)];
+  if (ancienneQueue) points.push(entre(ancienneQueue, serpent.at(-1)));
+
+  ctx.strokeStyle = '#2f55b5';
+  ctx.lineWidth = .72;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const p of points) ctx.lineTo(p.x + .5, p.y + .5);
+  ctx.stroke();
+
+  const x = tete.x + .5, y = tete.y + .5;
+  disque(x, y, .43, '#234293');
+  for (const cote of [-1, 1]) {
+    const ox = x + direction.x * .14 - direction.y * .19 * cote;
+    const oy = y + direction.y * .14 + direction.x * .19 * cote;
+    disque(ox, oy, .12, '#fff');
+    disque(ox + direction.x * .04, oy + direction.y * .04, .06, '#111');
+  }
+}
+
+function boucle(temps) {
+  const ecart = Math.min(100, temps - dernierTemps);
+  dernierTemps = temps;
+  if (etat === 'jeu') {
+    accumulateur += ecart;
+    while (etat === 'jeu' && accumulateur >= duree()) {
+      accumulateur -= duree();
+      avancer();
+    }
+  }
+  dessiner();
+  requestAnimationFrame(boucle);
+}
+
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (TOUCHES[e.code]) {
+    e.preventDefault();
+    if (!e.repeat) tourner(TOUCHES[e.code]);
+  } else if (e.code === 'Space' || e.code === 'Enter') {
+    // Un bouton sélectionné gère lui-même ces touches.
+    if (e.target instanceof HTMLButtonElement) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (etat !== 'jeu') jouer();
+    else if (e.code === 'Space') mettreEnPause();
+  }
+});
+
+let origine = null;
+$('plateau').addEventListener('pointerdown', e => {
+  if (e.isPrimary) origine = { x: e.clientX, y: e.clientY };
+});
+document.addEventListener('pointermove', e => {
+  if (!origine || !e.isPrimary) return;
+  const dx = e.clientX - origine.x, dy = e.clientY - origine.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < GLISSEMENT) return;
+  // On repart de ce point : plusieurs virages sans lever le doigt.
+  origine = { x: e.clientX, y: e.clientY };
+  if (Math.abs(dx) > Math.abs(dy)) tourner(dx > 0 ? 'droite' : 'gauche');
+  else tourner(dy > 0 ? 'bas' : 'haut');
+});
+for (const type of ['pointerup', 'pointercancel']) {
+  document.addEventListener(type, () => { origine = null; });
+}
+
+$('action').addEventListener('click', () => { jouer(); $('action').blur(); });
+$('pause').addEventListener('click', () => { mettreEnPause(); $('pause').blur(); });
+window.addEventListener('blur', mettreEnPause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) mettreEnPause(); });
+
+// Dessin net quelle que soit la taille de l'écran.
+function ajusterTaille() {
+  const cote = Math.round(canvas.clientWidth * (window.devicePixelRatio || 1));
+  if (cote && canvas.width !== cote) {
+    canvas.width = canvas.height = cote;
+    dessiner();
+  }
+}
+
+reinitialiser();
+etat = 'pret';
+afficherEcran('Prêt ?', 'Mangez les pommes, évitez les murs et votre queue.', 'Jouer');
+ajusterTaille();
+new ResizeObserver(ajusterTaille).observe(canvas);
+window.addEventListener('resize', ajusterTaille);
+requestAnimationFrame(boucle);
+</script>
+</body>
+</html>

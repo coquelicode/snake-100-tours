@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1130">
+<title>Snake</title>
+<style>
+  :root {
+    --nuit: #0c1130;
+    --panneau: #1b2450;
+    --fleche: #f2a03d;
+    --ambre: #f2a03d;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--nuit);
+  }
+  #app {
+    position: fixed;
+    inset: 0;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+             env(safe-area-inset-bottom) env(safe-area-inset-left);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #ecran { position: relative; flex: 1; min-width: 0; min-height: 0; }
+  #jeu { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* Zone du pouce : toute la surface réagit, découpée en quatre triangles */
+  #pave {
+    position: relative;
+    flex: 0 0 35%;
+    margin: 4px 8px 8px;
+    cursor: pointer;
+  }
+  .sens {
+    position: absolute;
+    inset: 0;
+    background: var(--panneau);
+    color: var(--fleche);
+  }
+  .sens.actif { background: var(--ambre); color: var(--nuit); }
+  .sens svg {
+    position: absolute;
+    width: 42px;
+    height: 42px;
+    fill: currentColor;
+    shape-rendering: crispEdges;
+  }
+  .haut   { clip-path: polygon(5px 0, calc(100% - 5px) 0, 50% calc(50% - 5px)); }
+  .bas    { clip-path: polygon(5px 100%, calc(100% - 5px) 100%, 50% calc(50% + 5px)); }
+  .gauche { clip-path: polygon(0 5px, calc(50% - 5px) 50%, 0 calc(100% - 5px)); }
+  .droite { clip-path: polygon(100% 5px, calc(50% + 5px) 50%, 100% calc(100% - 5px)); }
+  .haut svg   { left: calc(50% - 21px); top: 9%; }
+  .bas svg    { left: calc(50% - 21px); bottom: 9%; transform: rotate(180deg); }
+  .gauche svg { top: calc(50% - 21px); left: 9%; transform: rotate(-90deg); }
+  .droite svg { top: calc(50% - 21px); right: 9%; transform: rotate(90deg); }
+
+  /* Grand écran : on garde des proportions de téléphone */
+  @media (min-height: 501px) { #app { max-width: 62vh; } }
+  /* Téléphone couché : le pavé passe à droite */
+  @media (max-height: 500px) and (orientation: landscape) {
+    #app { flex-direction: row; }
+    #pave { flex-basis: 36%; margin: 8px 8px 8px 4px; }
+  }
+  .invisible {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+</style>
+</head>
+<body>
+<main id="app">
+  <h1 class="invisible">Snake</h1>
+  <p class="invisible" id="annonce" role="status"></p>
+  <div id="ecran"><canvas id="jeu"></canvas></div>
+  <div id="pave" aria-hidden="true">
+    <div class="sens haut"><svg viewBox="0 0 7 7"><path d="M3 1h1v1h1v1h1v1h1v2H5V5H4V4H3v1H2v1H0V4h1V3h1V2h1z"/></svg></div>
+    <div class="sens bas"><svg viewBox="0 0 7 7"><path d="M3 1h1v1h1v1h1v1h1v2H5V5H4V4H3v1H2v1H0V4h1V3h1V2h1z"/></svg></div>
+    <div class="sens gauche"><svg viewBox="0 0 7 7"><path d="M3 1h1v1h1v1h1v1h1v2H5V5H4V4H3v1H2v1H0V4h1V3h1V2h1z"/></svg></div>
+    <div class="sens droite"><svg viewBox="0 0 7 7"><path d="M3 1h1v1h1v1h1v1h1v2H5V5H4V4H3v1H2v1H0V4h1V3h1V2h1z"/></svg></div>
+  </div>
+</main>
+<script>
+const canvas = document.getElementById('jeu');
+const ctx = canvas.getContext('2d');
+const ecran = document.getElementById('ecran');
+const pave = document.getElementById('pave');
+const annonce = document.getElementById('annonce');
+
+const DUREE_CASE = 150;       // ms pour traverser une case
+const CASES_VISEES = 300;     // nombre approximatif de cases du plateau
+const BOUCHEES_PAR_OBSTACLE = 10;
+const DISTANCE_SURE = 6;      // un obstacle tombe au moins à ce nombre de pas de la tête
+const DUREE_CHUTE = 450;      // ms, moins que le temps de parcourir DISTANCE_SURE
+const DUREE_DOREE = 5000;     // ms avant que la nourriture dorée disparaisse
+const ATTENTE_DOREE = [10000, 20000]; // ms sans nourriture dorée, tirées entre ces bornes
+const PORTEE_DOREE = 20;      // pas au plus depuis la tête, pour qu'elle reste atteignable
+const POINTS_DOREE = 3;       // une pomme ordinaire vaut 1 point
+const DUREE_RALENTI = 3000;   // ms de ralenti après l'avoir mangée
+const FACTEUR_RALENTI = 1.7;  // une case prend 1,7 fois plus de temps
+const CLE_RECORD = 'snake-record';
+const animReduite = matchMedia('(prefers-reduced-motion: reduce)');
+
+const C = {
+  nuit: '#0c1130', plateau: '#141b40', point: '#222c5c', cadre: '#3a4680',
+  tete: '#ffd685', corps: '#f2a03d', corps2: '#dc8429', lien: '#a85c1e',
+  corail: '#ff6f61', corailClair: '#ffb3a3', tige: '#ffd685',
+  or: '#ffd21f', orClair: '#fffbe0',
+  passage: '#4fd1c5', passageSombre: '#23797a',
+  pierre: '#8792c9', pierreClaire: '#bcc5ee', pierreSombre: '#56619b',
+  texte: '#ffe9c7', discret: '#929cca'
+};
+
+const HAUT = { x: 0, y: -1 }, BAS = { x: 0, y: 1 };
+const GAUCHE = { x: -1, y: 0 }, DROITE = { x: 1, y: 0 };
+
+/* ---------- Petite police pixel (5 lignes de haut) ---------- */
+const POLICE = {
+  0: '111 101 101 101 111', 1: '010 110 010 010 111', 2: '111 001 111 100 111',
+  3: '111 001 111 001 111', 4: '101 101 111 001 001', 5: '111 100 111 001 111',
+  6: '111 100 111 101 111', 7: '111 001 001 010 010', 8: '111 101 111 101 111',
+  9: '111 101 111 001 111',
+  A: '010 101 111 101 101', C: '011 100 100 100 011', D: '110 101 101 101 110',
+  E: '111 100 110 100 111', G: '0111 1000 1011 1001 0111', H: '101 101 111 101 101',
+  J: '001 001 001 101 010', K: '1001 1010 1100 1010 1001', N: '1001 1101 1011 1001 1001',
+  O: '010 101 101 101 010', P: '110 101 110 100 100', R: '110 101 110 101 101',
+  S: '011 100 010 001 110', T: '111 010 010 010 010', U: '101 101 101 101 111',
+  ' ': '00 00 00 00 00'
+};
+for (const k in POLICE) POLICE[k] = POLICE[k].split(' ');
+
+function largeurTexte(texte) {
+  let l = -1;
+  for (const c of texte) l += POLICE[c][0].length + 1;
+  return l;
+}
+
+function ecrire(texte, x, y, px, couleur) {
+  ctx.fillStyle = couleur;
+  for (const c of texte) {
+    const lignes = POLICE[c];
+    lignes.forEach((ligne, j) => {
+      for (let i = 0; i < ligne.length; i++) {
+        if (ligne[i] === '1') ctx.fillRect(x + i * px, y + j * px, px, px);
+      }
+    });
+    x += (lignes[0].length + 1) * px;
+  }
+}
+
+/* ---------- État ---------- */
+let etat = 'pret';            // pret | jeu | pause | perdu | gagne
+let serpent, direction, virages, pomme, score, bouchees;
+// Ces durées ne s'écoulent qu'en jeu : la pause les fige
+let doree = null;             // { x, y, reste } ; reste = ms avant sa disparition
+let attenteDoree = 0;         // ms avant la prochaine nourriture dorée
+let ralenti = 0;              // ms de ralenti restantes
+let passages = [];            // les deux cases reliées entre elles
+let obstacles = [];           // { x, y, chute } ; chute = heure de début de l'animation
+let ancienneQueue;            // case d'où vient le dernier segment
+let t = 1;                    // avancement entre deux cases, de 0 à 1
+let mange = null;             // nourriture dans la case où la tête entre : pomme, doree ou null
+let finA = 0;
+let record = 0;
+try { record = Number(localStorage.getItem(CLE_RECORD)) || 0; } catch {}
+
+// Géométrie, en pixels physiques
+let cols = 0, rangs = 0, taille = 24, u = 3, ox = 0, oy = 0, dpr = 1, entete = 0;
+
+/* ---------- Mise en page ---------- */
+function mesurer(nouvelleGrille) {
+  dpr = window.devicePixelRatio || 1;
+  const L = Math.max(1, Math.round(ecran.clientWidth * dpr));
+  const H = Math.max(1, Math.round(ecran.clientHeight * dpr));
+  if (canvas.width !== L || canvas.height !== H) {
+    canvas.width = L;
+    canvas.height = H;
+  }
+  const marge = Math.round(8 * dpr);
+  entete = Math.round(44 * dpr);
+  const l = L - 2 * marge, h = H - entete - marge;
+
+  // La case est un multiple de 8 pour que les pixels du dessin restent nets
+  if (nouvelleGrille) {
+    const ideale = Math.sqrt(Math.max(1, l * h) / CASES_VISEES);
+    taille = Math.max(8, Math.round(ideale / 8) * 8);
+    cols = Math.max(8, Math.floor(l / taille));
+    rangs = Math.max(8, Math.floor(h / taille));
+  } else {
+    taille = Math.max(8, Math.floor(Math.min(l / cols, h / rangs) / 8) * 8);
+  }
+  u = taille / 8;
+  ox = Math.floor((L - cols * taille) / 2);
+  oy = entete + Math.max(0, Math.floor((h - rangs * taille) / 2));
+}
+
+/* ---------- Règles ---------- */
+const meme = (a, b) => a.x === b.x && a.y === b.y;
+
+// Une case tirée au hasard parmi les cases vides qui conviennent, ou null
+function caseLibre(convient = () => true) {
+  const libres = [];
+  const prises = [...serpent, ...passages, ...obstacles, pomme, doree].filter(Boolean);
+  for (let y = 0; y < rangs; y++) {
+    for (let x = 0; x < cols; x++) {
+      const c = { x, y };
+      if (!prises.some(o => meme(o, c)) && convient(c)) {
+        libres.push(c);
+      }
+    }
+  }
+  return libres.length ? libres[Math.floor(Math.random() * libres.length)] : null;
+}
+
+function nouvellePomme() {
+  pomme = null;
+  pomme = caseLibre();
+  if (!pomme && doree) {      // la dorée occupe la dernière case : elle cède sa place
+    retirerDoree();
+    pomme = caseLibre();
+  }
+}
+
+function retirerDoree() {
+  const [min, max] = ATTENTE_DOREE;
+  doree = null;
+  attenteDoree = min + Math.random() * (max - min);
+}
+
+function nouvelleDoree() {
+  const c = caseLibre(c => pas(serpent[0], c) <= PORTEE_DOREE);
+  if (!c) return retirerDoree();   // aucune place : on attend la prochaine fois
+  doree = { ...c, reste: DUREE_DOREE };
+  annonce.textContent = 'Nourriture dorée';
+}
+
+function ecouler(dt) {
+  ralenti = Math.max(0, ralenti - dt);
+  if (!doree) {
+    attenteDoree -= dt;
+    if (attenteDoree <= 0) nouvelleDoree();
+  } else if (mange !== doree) {    // déjà en bouche, elle ne peut plus disparaître
+    doree.reste -= dt;
+    if (doree.reste <= 0) retirerDoree();
+  }
+}
+
+function placerPassages() {
+  const x = Math.max(2, Math.round(cols * 0.2)), y = Math.max(2, Math.round(rangs * 0.2));
+  passages = [{ x, y }, { x: cols - 1 - x, y: rangs - 1 - y }];
+}
+
+// Nombre de pas minimal de a à b, en comptant le raccourci des passages
+function pas(a, b) {
+  const d = (p, q) => Math.abs(p.x - q.x) + Math.abs(p.y - q.y);
+  const [p, q] = passages;
+  return Math.min(d(a, b), d(a, p) + d(q, b), d(a, q) + d(p, b));
+}
+
+// Jamais près de la tête. Jamais non plus contre un mur, un passage ou un autre
+// obstacle, même en diagonale : le plateau reste ainsi sans cul-de-sac.
+function nouvelObstacle() {
+  const c = caseLibre(c =>
+    pas(serpent[0], c) >= DISTANCE_SURE &&
+    c.x > 0 && c.y > 0 && c.x < cols - 1 && c.y < rangs - 1 &&
+    ![...passages, ...obstacles].some(o => Math.abs(o.x - c.x) <= 1 && Math.abs(o.y - c.y) <= 1));
+  if (!c) return;             // aucune place sûre : nouvel essai à la prochaine bouchée
+  obstacles.push({ ...c, chute: performance.now() });
+  annonce.textContent = 'Nouvel obstacle. Score : ' + score;
+}
+
+function recommencer() {
+  mesurer(true);
+  const x = Math.floor(cols / 2), y = Math.floor(rangs * 0.7);
+  serpent = [0, 1, 2, 3].map(i => ({ x: x - i, y }));
+  ancienneQueue = serpent[3];
+  direction = DROITE;
+  virages = [];
+  score = 0;
+  bouchees = 0;
+  t = 1;
+  mange = null;
+  ralenti = 0;
+  obstacles = [];
+  placerPassages();
+  retirerDoree();
+  nouvellePomme();
+}
+
+function terminer(resultat) {
+  etat = resultat;
+  t = 1;
+  finA = performance.now();
+  annonce.textContent = (resultat === 'gagne' ? 'Gagné' : 'Perdu') + '. Score : ' + score;
+}
+
+function avaler() {
+  const estDoree = mange === doree;
+  mange = null;
+  bouchees++;
+  score += estDoree ? POINTS_DOREE : 1;
+  if (score > record) {
+    record = score;
+    try { localStorage.setItem(CLE_RECORD, record); } catch {}
+  }
+  if (obstacles.length < Math.floor(bouchees / BOUCHEES_PAR_OBSTACLE)) nouvelObstacle();
+  if (estDoree) {
+    ralenti = DUREE_RALENTI;
+    retirerDoree();
+    return;                   // la pomme ordinaire est toujours là
+  }
+  nouvellePomme();
+  if (!pomme) terminer('gagne');
+}
+
+function avancer() {
+  if (virages.length) direction = virages.shift();
+  const devant = { x: serpent[0].x + direction.x, y: serpent[0].y + direction.y };
+  // Entrer dans un passage place la tête sur l'autre ; « entree » garde la case d'entrée
+  const n = passages.findIndex(p => meme(p, devant));
+  const tete = n < 0 ? devant : { ...passages[1 - n], entree: devant };
+  const grandit = [pomme, doree].find(f => f && meme(tete, f)) || null;
+  const mur = devant.x < 0 || devant.y < 0 || devant.x >= cols || devant.y >= rangs;
+  // La queue libère sa case en même temps que la tête y entre
+  const corps = grandit ? serpent : serpent.slice(0, -1);
+  // Un corps engagé dans les passages en bouche les deux côtés
+  if (mur || [...corps, ...obstacles].some(o => meme(o, tete) || meme(o, devant))) {
+    terminer('perdu');
+    return;
+  }
+  serpent.unshift(tete);
+  ancienneQueue = grandit ? serpent[serpent.length - 1] : serpent.pop();
+  mange = grandit;
+}
+
+/* ---------- Commandes ---------- */
+// Lance ou reprend la partie. Renvoie false si l'appui doit être ignoré.
+function activer() {
+  if (etat === 'perdu' || etat === 'gagne') {
+    if (performance.now() - finA < 500) return false;   // évite un départ involontaire
+    recommencer();
+  }
+  if (etat !== 'jeu') {
+    etat = 'jeu';
+    annonce.textContent = 'Partie en cours';
+  }
+  return true;
+}
+
+function mettreEnPause() {
+  if (etat !== 'jeu') return;
+  etat = 'pause';
+  annonce.textContent = 'Pause. Score : ' + score;
+}
+
+function tourner(d) {
+  const derniere = virages.length ? virages[virages.length - 1] : direction;
+  // Seuls les virages à angle droit comptent ; deux peuvent être mémorisés
+  if ((d.x === 0) !== (derniere.x === 0) && virages.length < 2) virages.push(d);
+}
+
+const touches = { ArrowUp: HAUT, ArrowDown: BAS, ArrowLeft: GAUCHE, ArrowRight: DROITE };
+document.addEventListener('keydown', e => {
+  const d = touches[e.key];
+  if (!d && e.key !== ' ') return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (d) { if (activer()) tourner(d); }
+  else if (etat === 'jeu') mettreEnPause();
+  else activer();
+});
+
+const panneaux = new Map([
+  [HAUT, pave.querySelector('.haut')], [BAS, pave.querySelector('.bas')],
+  [GAUCHE, pave.querySelector('.gauche')], [DROITE, pave.querySelector('.droite')]
+]);
+let doigt = null, sensDoigt = null;
+
+function allumer(d) {
+  sensDoigt = d;
+  for (const [sens, el] of panneaux) el.classList.toggle('actif', sens === d);
+}
+
+function lireSens(e, glisse) {
+  const r = pave.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * 2 - 1;
+  const y = (e.clientY - r.top) / r.height * 2 - 1;
+  const ax = Math.abs(x), ay = Math.abs(y);
+  // En glissant, on ignore le centre et les diagonales pour éviter les tremblements
+  if (glisse && (Math.max(ax, ay) < 0.15 || Math.max(ax, ay) < 1.2 * Math.min(ax, ay))) {
+    return sensDoigt;
+  }
+  return ax > ay ? (x < 0 ? GAUCHE : DROITE) : (y < 0 ? HAUT : BAS);
+}
+
+pave.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  doigt = e.pointerId;                  // le dernier doigt posé a la main
+  pave.setPointerCapture(e.pointerId);
+  allumer(lireSens(e, false));
+  if (activer()) tourner(sensDoigt);
+});
+pave.addEventListener('pointermove', e => {
+  if (e.pointerId !== doigt) return;
+  const d = lireSens(e, true);
+  if (d === sensDoigt) return;
+  allumer(d);
+  if (etat === 'jeu') tourner(d);
+});
+function lacher(e) {
+  if (e.pointerId !== doigt) return;
+  doigt = null;
+  allumer(null);
+}
+pave.addEventListener('pointerup', lacher);
+pave.addEventListener('pointercancel', lacher);
+
+ecran.addEventListener('pointerdown', () => {
+  if (etat === 'jeu') mettreEnPause();
+  else activer();
+});
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('visibilitychange', () => { if (document.hidden) mettreEnPause(); });
+
+/* ---------- Dessin ---------- */
+// Centre d'une case, en pixels physiques
+const centre = c => ({ x: ox + c.x * taille + taille / 2, y: oy + c.y * taille + taille / 2 });
+
+// Case vers laquelle un segment glisse : l'entrée du passage s'il vient d'en prendre un
+const arrivee = s => s.entree || s;
+
+function position(i) {
+  const vers = arrivee(serpent[i]);
+  const avantLui = i + 1 < serpent.length ? serpent[i + 1] : ancienneQueue;
+  const de = avantLui === serpent[i] ? vers : avantLui;   // queue immobile en grandissant
+  const p = centre({ x: de.x + (vers.x - de.x) * t, y: de.y + (vers.y - de.y) * t });
+  return { x: Math.round(p.x), y: Math.round(p.y) };
+}
+
+function relier(a, b, demi) {
+  ctx.fillRect(Math.min(a.x, b.x) - demi, Math.min(a.y, b.y) - demi,
+               Math.abs(a.x - b.x) + 2 * demi, Math.abs(a.y - b.y) + 2 * demi);
+}
+
+// Carré aux coins rognés d'un pixel
+function bloc(p, demi) {
+  const r = demi * u;
+  ctx.fillRect(p.x - r + u, p.y - r, 2 * r - 2 * u, 2 * r);
+  ctx.fillRect(p.x - r, p.y - r + u, 2 * r, 2 * r - 2 * u);
+}
+
+function dessinerPlateau() {
+  const l = cols * taille, h = rangs * taille;
+  const bord = Math.max(1, Math.round(2 * dpr));
+  ctx.fillStyle = C.cadre;
+  ctx.fillRect(ox - bord, oy - bord, l + 2 * bord, h + 2 * bord);
+  ctx.fillStyle = C.plateau;
+  ctx.fillRect(ox, oy, l, h);
+  ctx.fillStyle = C.point;
+  const k = Math.max(1, Math.floor(u / 2)) * 2;
+  for (let y = 0; y < rangs; y++) {
+    for (let x = 0; x < cols; x++) {
+      const p = centre({ x, y });
+      ctx.fillRect(p.x - k / 2, p.y - k / 2, k, k);
+    }
+  }
+}
+
+function dessinerPassages(maintenant) {
+  const large = !animReduite.matches && etat === 'jeu' && maintenant % 1000 < 500;
+  for (const c of passages) {
+    const p = centre(c);
+    ctx.fillStyle = C.passage;
+    bloc(p, 4);
+    ctx.fillStyle = C.nuit;
+    bloc(p, 3);
+    ctx.fillStyle = C.passageSombre;
+    const r = (large ? 2 : 1) * u;
+    ctx.fillRect(p.x - r, p.y - r, 2 * r, 2 * r);
+  }
+}
+
+function dessinerObstacles(maintenant) {
+  for (const o of obstacles) {
+    const p = centre(o);
+    const k = animReduite.matches ? 1
+      : Math.min(1, Math.max(0, (maintenant - o.chute) / DUREE_CHUTE));
+    if (k < 1) {
+      // L'ombre marque la case d'arrivée pendant la chute
+      ctx.fillStyle = C.nuit;
+      bloc(p, 4);
+      p.y -= Math.round((1 - k * k) * Math.min(o.y, 5) * taille);
+    }
+    ctx.fillStyle = C.pierreSombre;
+    bloc(p, 4);
+    ctx.fillStyle = C.pierre;
+    ctx.fillRect(p.x - 3 * u, p.y - 3 * u, 6 * u, 5 * u);
+    ctx.fillStyle = C.pierreClaire;
+    ctx.fillRect(p.x - 3 * u, p.y - 3 * u, 6 * u, u);
+    ctx.fillRect(p.x - 3 * u, p.y - 2 * u, u, 2 * u);
+  }
+}
+
+// Points disposés en cercle, éteints un à un dans le sens horaire
+function dessinerAnneau() {
+  if (!doree) return;
+  const p = centre(doree), n = 20;
+  const allumes = Math.ceil(doree.reste / DUREE_DOREE * n);
+  const k = Math.max(1, Math.round(1.25 * u));
+  for (let i = 0; i < n; i++) {
+    const a = (i + 0.5) / n * 2 * Math.PI;
+    ctx.fillStyle = i >= n - allumes ? C.or : C.cadre;
+    ctx.fillRect(Math.round(p.x + Math.sin(a) * 6 * u - k / 2),
+                 Math.round(p.y - Math.cos(a) * 6 * u - k / 2), k, k);
+  }
+}
+
+function dessinerNourriture(c, maintenant, couleur, clair) {
+  if (!c) return;
+  const p = centre(c);
+  if (!animReduite.matches && etat === 'jeu' && maintenant % 800 < 400) p.y -= u;
+  ctx.fillStyle = couleur;
+  bloc(p, 3);
+  ctx.fillStyle = clair;
+  ctx.fillRect(p.x - 2 * u, p.y - 2 * u, 2 * u, u);
+  ctx.fillRect(p.x - 2 * u, p.y - u, u, u);
+  ctx.fillStyle = C.tige;
+  ctx.fillRect(p.x, p.y - 4 * u, u, 2 * u);
+}
+
+function dessinerSerpent(maintenant) {
+  if (etat === 'perdu' && !animReduite.matches) {
+    const depuis = maintenant - finA;
+    if (depuis < 600 && Math.floor(depuis / 100) % 2 === 0) return;
+  }
+  const pos = serpent.map((_, i) => position(i));
+  const n = serpent.length;
+
+  // Les liens passent par la case commune : ils suivent donc les virages
+  ctx.fillStyle = C.lien;
+  for (let i = 1; i < n; i++) {
+    // Dans un passage, le lien s'arrête à l'entrée et repart de la sortie
+    relier(pos[i - 1], centre(serpent[i]), 2 * u);
+    relier(centre(arrivee(serpent[i])), pos[i], 2 * u);
+  }
+  for (let i = n - 1; i > 0; i--) {
+    ctx.fillStyle = i % 2 ? C.corps : C.corps2;
+    bloc(pos[i], i === n - 1 ? 2 : 3);
+  }
+
+  // Tête dessinée vers la droite, puis tournée par quarts de tour
+  const d = direction;
+  ctx.setTransform(d.x * u, d.y * u, -d.y * u, d.x * u, pos[0].x, pos[0].y);
+  ctx.fillStyle = C.corail;
+  if (etat === 'jeu' && maintenant % 1200 < 300) ctx.fillRect(4, -0.5, 2, 1);
+  ctx.fillStyle = C.tete;
+  ctx.fillRect(-4, -3, 8, 6);
+  ctx.fillRect(-3, -4, 6, 8);
+  ctx.fillStyle = C.nuit;
+  ctx.fillRect(0, -3, 2, 2);
+  ctx.fillRect(0, 1, 2, 2);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+function dessinerEntete() {
+  const px = Math.max(1, Math.round(4 * dpr));
+  const petit = Math.max(1, Math.round(2 * dpr));
+  const y = Math.round((entete - 5 * px) / 2);
+  ecrire(String(score), ox, y, px, C.texte);
+  const droite = ox + cols * taille;
+  const valeur = String(record);
+  const xValeur = droite - largeurTexte(valeur) * px;
+  ecrire(valeur, xValeur, y, px, C.discret);
+  ecrire('RECORD', xValeur - 4 * petit - largeurTexte('RECORD') * petit,
+         y + 5 * px - 5 * petit, petit, C.discret);
+}
+
+const MESSAGES = {
+  pret: ['SNAKE', 'TOUCHE POUR JOUER'],
+  pause: ['PAUSE', 'TOUCHE POUR JOUER'],
+  perdu: ['PERDU', 'TOUCHE POUR REJOUER'],
+  gagne: ['GAGNE', 'TOUCHE POUR REJOUER']
+};
+
+function dessinerMessage() {
+  const message = MESSAGES[etat];
+  if (!message) return;
+  const [titre, aide] = message;
+  const l = cols * taille;
+  const ajuster = (texte, voulu) =>
+    Math.max(1, Math.min(Math.round(voulu * dpr), Math.floor(l * 0.86 / largeurTexte(texte))));
+  const grand = ajuster(titre, 9), petit = ajuster(aide, 3);
+  const vide = Math.round(18 * dpr);
+  const h = 5 * grand + 5 * petit + 3 * vide;
+  const y = oy + Math.round((rangs * taille * 0.7 - h) / 2);
+  const milieu = ox + l / 2;
+  ctx.fillStyle = C.nuit;
+  ctx.fillRect(ox, y, l, h);
+  ecrire(titre, Math.round(milieu - largeurTexte(titre) * grand / 2), y + vide, grand,
+         etat === 'perdu' ? C.corail : C.corps);
+  ecrire(aide, Math.round(milieu - largeurTexte(aide) * petit / 2),
+         y + 2 * vide + 5 * grand, petit, C.texte);
+}
+
+/* ---------- Boucle ---------- */
+let avant = performance.now();
+function image(maintenant) {
+  const dt = Math.min(100, Math.max(0, maintenant - avant));
+  avant = maintenant;
+  if (etat === 'jeu') {
+    ecouler(dt);
+    t += dt / (ralenti > 0 ? DUREE_CASE * FACTEUR_RALENTI : DUREE_CASE);
+    if (mange && t >= 0.5) avaler();
+    if (etat === 'jeu' && t >= 1) {
+      t -= 1;
+      avancer();
+    }
+  }
+  ctx.fillStyle = C.nuit;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  dessinerPlateau();
+  dessinerPassages(maintenant);
+  dessinerNourriture(pomme, maintenant, C.corail, C.corailClair);
+  dessinerNourriture(doree, maintenant, C.or, C.orClair);
+  dessinerSerpent(maintenant);
+  dessinerObstacles(maintenant);
+  dessinerAnneau();
+  dessinerEntete();
+  dessinerMessage();
+  requestAnimationFrame(image);
+}
+
+recommencer();
+// Avant la partie, la grille s'adapte à l'écran ; ensuite, elle garde ses dimensions
+new ResizeObserver(() => {
+  if (etat === 'pret') recommencer();
+  else mesurer(false);
+}).observe(ecran);
+requestAnimationFrame(image);
+</script>
+</body>
+</html>

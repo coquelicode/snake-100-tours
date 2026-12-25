@@ -1,0 +1,47 @@
+[
+ {
+  "tour": 1,
+  "note": "Transforme ce snake en version moderne du serpent des vieux téléphones. Garde l'esprit pixel, mais avec une palette de nuit chaleureuse : fond bleu nuit, serpent ambre, nourriture corail. Le serpent ne doit pas sauter de case en case : il avance de façon fluide. Son corps est segmenté et on distingue bien la tête. Le jeu occupe tout l'écran du téléphone, avec en bas une grande zone de direction facile à utiliser au pouce.",
+  "lignes": 502,
+  "minutes": 2.16,
+  "cout_usd": 0.446,
+  "modele": "claude-opus-5-6",
+  "reponse": "J'ai refait le snake dans `index.html`, toujours en un seul fichier et sans dépendance. Je n'ai pas pu le lancer ici : il reste à l'essayer sur ton téléphone, surtout le confort du pouce.\n\n**Le visuel**\n- **Palette :** le fond est bleu nuit, le serpent ambre et la nourriture corail. Le score et les messages utilisent une petite police pixel dessinée pour le jeu.\n- **Mouvement :** le serpent glisse en continu d'une case à l'autre, à la même vitesse qu'avant. Son corps suit la courbe dans les virages.\n- **Corps et tête :** les anneaux alternent deux tons d'ambre, reliés par des jonctions plus sombres. La tête est plus grande et plus claire, avec des yeux et une petite langue, et elle s'oriente dans le sens de la marche.\n\n**Les commandes**\n- **Zone du pouce :** elle occupe environ le tiers bas de l'écran, divisée en quatre grands triangles. Toute la surface réagit et le triangle touché s'allume.\n- **Glisser :** tu peux tourner en faisant glisser le pouce, sans le lever.\n- **Virages rapides :** le jeu retient jusqu'à deux virages d'avance.\n- **Pause :** touche le plateau ou appuie sur Espace. Elle se déclenche aussi quand tu changes d'application.\n- **Clavier :** les flèches fonctionnent toujours.\n\n**Ce qui change dans le jeu**\n- La grille n'est plus fixée à 17 × 17 : elle s'adapte à l'écran, avec environ 300 cases.\n- Le serpent démarre avec quatre segments au lieu d'un, pour qu'on voie tout de suite son corps.\n- Il peut entrer dans la case que sa queue est en train de quitter.\n- La fenêtre « Perdu ! » est remplacée par un message dans le jeu.\n- J'ai ajouté un record, conservé sur l'appareil.\n\nSi le téléphone est couché, la zone de direction passe à droite. Pour changer la vitesse, modifie `DUREE_CASE` au début du script : 150 ms par case, et plus c'est petit, plus ça va vite."
+ },
+ {
+  "tour": 2,
+  "note": "Ajoute deux passages sur le plateau : le serpent qui entre par l'un ressort par l'autre. Toutes les 10 bouchées, un nouveau bloc obstacle tombe sur le plateau, pour que le jeu devienne difficile petit à petit. Un obstacle ne doit jamais tomber juste devant le serpent.",
+  "lignes": 589,
+  "minutes": 1.5,
+  "cout_usd": 0.367,
+  "modele": "claude-opus-5-6",
+  "reponse": "Les deux passages et les obstacles sont dans `index.html`. Je n'ai pas pu lancer le jeu ici, seulement relire le code : fais une partie d'essai avant de le partager.\n\n**Passages**\n- Ce sont deux cases turquoise, l'une en haut à gauche et l'autre en bas à droite, toujours aux mêmes endroits.\n- Le serpent ressort par l'autre passage dans la même direction, et son corps suit case par case.\n- Tant que son corps traverse, les deux entrées sont bouchées : y entrer fait perdre.\n\n**Obstacles**\n- Un bloc de pierre tombe à 10, 20, 30 bouchées, etc. Le toucher fait perdre.\n- Il tombe toujours à au moins 6 pas de la tête, dans toutes les directions et en comptant le raccourci par les passages. Il a fini de tomber avant que le serpent puisse l'atteindre, et une ombre marque sa case pendant la chute.\n- Il ne se pose jamais contre un mur, un passage ou un autre obstacle. Les blocs ne peuvent donc pas créer de cul-de-sac ni enfermer une pomme.\n- S'il n'y a aucune place sûre, le bloc attend la bouchée suivante.\n\nLes pommes n'apparaissent jamais sur un passage ou un obstacle, et chaque nouvelle partie repart sans obstacle.\n\nPour régler la difficulté, change `BOUCHEES_PAR_OBSTACLE` et `DISTANCE_SURE` au début du script. Pour voir vite un obstacle tomber, mets `BOUCHEES_PAR_OBSTACLE` à 1 le temps d'un essai."
+ },
+ {
+  "tour": 3,
+  "note": "De temps en temps, une nourriture dorée apparaît pendant 5 secondes. Le serpent qui la mange ralentit pendant 3 secondes et gagne trois fois plus de points. Le temps restant s'affiche sous forme d'un petit anneau autour d'elle.",
+  "lignes": 657,
+  "minutes": 1.04,
+  "cout_usd": 0.307,
+  "modele": "claude-opus-5-6",
+  "reponse": "La nourriture dorée est ajoutée dans `index.html`, mais je n'ai pas pu lancer le jeu ici : rien n'a encore été testé dans un navigateur.\n\n- **Apparition :** elle arrive 10 à 20 secondes après le début de la partie ou après la disparition de la précédente. Elle reste 5 secondes, en plus de la pomme habituelle. Elle se place à 20 pas au plus de la tête, pour qu'on ait le temps de l'atteindre.\n- **Anneau :** 20 petits points dorés l'entourent et s'éteignent un à un dans le sens horaire, dans le style pixel du jeu.\n- **Effet :** elle rapporte 3 points au lieu de 1. Le serpent met ensuite 1,7 fois plus de temps par case pendant 3 secondes. Il grandit d'une case, comme avec une pomme.\n- **Pause :** le compte à rebours, le ralenti et l'attente avant la prochaine se figent tous les trois.\n\n**Changement pour les obstacles :** ils arrivent maintenant toutes les 10 bouchées, et non plus tous les 10 points. Sinon, manger une nourriture dorée les aurait fait venir plus vite. Avec les pommes ordinaires seules, le rythme reste le même.\n\nPour ajuster la fréquence ou la force du ralenti, modifiez `ATTENTE_DOREE` et `FACTEUR_RALENTI`, au début du script. Pour un premier essai, mettez par exemple `ATTENTE_DOREE` à `[2000, 3000]` : vous la verrez presque tout de suite."
+ },
+ {
+  "tour": 4,
+  "note": "Renforce les sensations de jeu : quand le serpent mange, il brille un court instant et on entend un bip bref. Quand il meurt, l'écran tremble une demi-seconde et le serpent se disperse en morceaux. N'ajoute aucun autre effet : l'écran doit rester lisible à tout moment.",
+  "lignes": 753,
+  "minutes": 1.01,
+  "cout_usd": 0.308,
+  "modele": "claude-opus-5-6",
+  "reponse": "Les effets sont en place dans `index.html`, mais je n'ai pas pu lancer le jeu ici : ni le rendu ni le son n'ont été testés.\n\n**Quand le serpent mange** (nourriture ordinaire ou dorée)\n- Ses couleurs s'éclaircissent d'un coup, puis reviennent à la normale en un quart de seconde. Il n'y a pas de halo, donc rien ne déborde sur les cases voisines.\n- Un bip de 0,08 seconde se déclenche au même moment, à volume modéré.\n\n**Quand il meurt**\n- Le plateau et le score tremblent pendant une demi-seconde, de 4 pixels au plus, et de moins en moins fort. Le pavé directionnel reste fixe sous le pouce.\n- Chaque segment éclate en quatre morceaux qui s'écartent, rétrécissent et disparaissent dans la même demi-seconde. Ils ne sortent jamais du plateau et ne passent donc pas sur le score.\n\n**Changements liés à la lisibilité**\n- L'ancien clignotement du serpent à la mort est supprimé, car la dispersion le remplace.\n- Le message « PERDU » s'affiche une fois l'animation finie. Sinon, il en cacherait une partie et tremblerait avec le reste. On ne peut toujours pas rejouer pendant cette demi-seconde, comme avant.\n- Si l'appareil est réglé pour réduire les animations, il n'y a ni tremblement ni dispersion. Le serpent reste visible et le message apparaît tout de suite. L'éclat et le bip sont conservés.\n\nLes navigateurs bloquent le son avant le premier geste du joueur : le bip s'active donc dès la première touche pressée ou le premier appui relâché.\n\nPour ajuster les effets, modifiez `DUREE_ECLAT`, `DUREE_MORT` et `SECOUSSE` en haut du script. Le volume et la hauteur du bip se règlent dans `biper()`."
+ },
+ {
+  "tour": 5,
+  "note": "Enregistre le meilleur score dans le navigateur. À la fin de la partie, affiche un seul écran avec le score, le meilleur score et un gros bouton « Rejouer ». N'ajoute ni menu, ni réglages, ni boutique : une simple pression doit suffire pour relancer le jeu.",
+  "lignes": 841,
+  "minutes": 1.04,
+  "cout_usd": 0.338,
+  "modele": "claude-opus-5-6",
+  "reponse": "L'écran de fin est en place dans `index.html`, mais je n'ai pas pu lancer le jeu ici : faites une partie sur votre téléphone pour vérifier.\n\n- **Meilleur score :** il était déjà enregistré dans le navigateur et se conserve après fermeture de la page. J'ai gardé ce système, donc votre record actuel n'est pas perdu.\n- **Écran de fin :** après la courte animation de mort, un écran plein affiche seulement le score, le meilleur score et un gros bouton « Rejouer ». Il remplace l'ancien message « PERDU / TOUCHE POUR REJOUER » et s'affiche aussi en cas de victoire.\n- **Relance :** une pression sur le bouton relance tout de suite une partie. Il se trouve en bas, là où est déjà le pouce (à droite si le téléphone est couché). Au clavier, Entrée, Espace ou une flèche fonctionnent aussi.\n\nLes appuis sont ignorés pendant les 0,8 s qui suivent la mort, soit environ 0,3 s après l'apparition de l'écran. Sans cela, un dernier geste de jeu pourrait relancer la partie avant que vous ayez vu votre score. Ce délai se règle avec `DELAI_REJOUER`.\n\nJe n'ai ajouté ni menu, ni réglages, ni boutique."
+ }
+]

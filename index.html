@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snake, 100 tours plus tard · Coquelicode</title>
+<meta name="description" content="Les 100 versions d'un petit jeu de snake amélioré par Claude, à jouer dans le navigateur. Et le même jeu, refait avec cinq notes précises.">
+<meta property="og:title" content="Snake, 100 tours plus tard">
+<meta property="og:description" content="J'ai demandé à Claude d'améliorer ce Snake 100 fois. Jouez à toutes les versions.">
+<meta property="og:image" content="images/tour-100.jpg">
+<link rel="icon" href="images/icone.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="tete">
+  <div class="large">
+    <div class="barre"><a class="marque" href="https://www.youtube.com/@coquelicode">Coquelicode</a>
+      <nav><a href="#tours">Les 100 tours</a><a href="#notes">Les cinq notes</a><a href="#refaire">Le code</a></nav></div>
+    <div class="accueil"><div>
+    <h1>J'ai demandé à Claude d'améliorer ce Snake <b>100 fois</b></h1>
+    <p class="intro">Chaque tour a donné une version différente du jeu. Elles sont toutes ici, telles que Claude les a écrites. Choisissez-en une et jouez.</p>
+    </div><a class="defile" id="defile" href="jouer.html?tour=100"><img id="defileImg" src="images/100.jpg" alt="" width="380" height="392"><strong id="defileTour">Tour 100</strong></a></div>
+  </div>
+</header>
+<main class="large">
+  <div class="trois">
+    <a class="grande" href="jouer.html?depart"><img src="images/depart.jpg" alt="Le jeu de départ : un plateau blanc, une barre verte et un carré rouge"><div><h2>Le départ</h2><p>Le petit jeu donné à Claude. 78 lignes de code.</p><span>Jouer</span></div></a>
+    <a class="grande" href="jouer.html?tour=100"><img src="images/tour-100.jpg" alt="Tour 100 : le serpent en 3D face à un crapaud couronné"><div><h2>Le tour 100</h2><p>Trente modes de jeu, une radio, un journal, un dragon. 23 569 lignes.</p><span>Jouer</span></div></a>
+    <a class="grande" href="jouer.html?note=5"><img src="images/cinq-notes.jpg" alt="Le jeu aux cinq notes : un serpent ambre sur fond bleu nuit"><div><h2>Les cinq notes</h2><p>Le même départ, avec cinq demandes précises. 841 lignes.</p><span>Jouer</span></div></a>
+  </div>
+
+  <section id="tours">
+    <h2>Les 100 tours</h2>
+    <ul class="chiffres"><li><b>5 h 11</b>pour les 100 tours</li><li><b>78 → 23 569</b>lignes de code</li><li><b>17 × 17</b>cases, du début à la fin</li><li><b>≈ 147 €</b>au tarif de l'API, sans abonnement</li></ul>
+    <div class="demande"><h3>Tours 1 à 37</h3><blockquote id="d1"></blockquote></div>
+    <div class="mur" id="mur1"></div>
+    <div class="demande"><h3>Tours 38 à 100</h3><blockquote id="d2"></blockquote></div>
+    <div class="mur" id="mur2"></div>
+  </section>
+
+  <section id="notes">
+    <h2>Les cinq notes</h2>
+    <div class="texte"><p>Je suis reparti du jeu de départ, et j'ai dit à Claude ce que je voulais, une note par tour. Les cinq tours ont pris moins de sept minutes et auraient coûté environ 1,65 € sans abonnement.</p></div>
+    <ol class="notes" id="listeNotes"></ol>
+  </section>
+
+  <section id="refaire">
+    <h2>Refaire l'expérience</h2>
+    <div class="texte"><p>Chaque tour commence dans une nouvelle session de Claude Code : Claude ne voit que le fichier du jeu. Il peut lire et écrire, mais il ne peut pas lancer le jeu. Modèle : Opus 5.6, effort moyen.</p>
+    <p>Le code des 100 versions, les scripts et les réponses de Claude à chaque tour sont dans le dépôt GitHub, sous licence MIT.</p>
+    <p><a class="bouton" id="lienDepot" href="https://github.com/coquelicode/snake-100-tours">Voir le dépôt GitHub</a></p></div>
+  </section>
+</main>
+<footer><div class="large"><p>Coquelicode. Chaîne indépendante, non affiliée à Anthropic.</p><p>Les coûts sont des estimations données par Claude Code, converties en euros au taux de la BCE du 24 décembre 2026.</p></div></footer>
+<script src="donnees/donnees.js"></script>
+<script>
+const D1='Améliore ce jeu de snake.', D2="Regarde d'abord le jeu, puis innove. Pense à l'expérience du joueur et sors des sentiers battus. Fais un seul changement audacieux qui améliore le jeu ou son apparence, pas une petite retouche. Utilise tous les outils dont tu disposes. Tu dois livrer un changement à chaque fois.";
+const FAITS={2:'le son',8:'le labyrinthe',16:'la pomme verte',36:'la question',38:'le lasso',42:'la 3D',54:'la planète',61:'le public',63:'le dragon',67:'le journal',68:'la radio',71:'« 1997 »',86:'le bug',92:'le bug corrigé'};
+const nb=n=>n.toLocaleString('fr-FR'), el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+d1.textContent='« '+D1+' »'; d2.textContent='« '+D2+' »';
+for(const t of TOURS){const a=el('a','carte');a.href='jouer.html?tour='+t.tour;const i=el('img');i.src='images/'+String(t.tour).padStart(3,'0')+'.jpg';i.alt='';i.loading='lazy';i.width=380;i.height=392;a.append(i,el('strong','','Tour '+t.tour));const f=FAITS[t.tour];a.append(el('small',f?'fait':'',f||nb(t.lignes)+' lignes'));(t.demande===1?mur1:mur2).append(a)}
+// En haut de page : les 100 tours défilent. On s'arrête au survol, et on reste sur le tour 100 si l'on préfère moins d'animations.
+if(matchMedia('(min-width:821px)').matches&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+  const imgs=TOURS.map(t=>'images/'+String(t.tour).padStart(3,'0')+'.jpg');let k=0,arret=false;
+  const attend=u=>new Promise(r=>{const i=new Image();i.onload=i.onerror=r;i.src=u});
+  defile.onmouseenter=defile.onfocus=()=>arret=true;defile.onmouseleave=defile.onblur=()=>arret=false;
+  (async()=>{for(;;){if(!arret&&!document.hidden){await attend(imgs[k]);defileImg.src=imgs[k];defileTour.textContent='Tour '+(k+1);defile.href='jouer.html?tour='+(k+1);k=(k+1)%100}await new Promise(r=>setTimeout(r,k===0?2600:240))}})();
+}
+const TN=["L'apparence",'La difficulté','La surprise','Les sensations',"L'écran de fin"];
+for(const n of NOTES){const li=el('li');li.append(el('h3','',n.tour+'. '+TN[n.tour-1]),el('p','',n.note));const f=el('div','faire'),j=el('a','bouton','Jouer après cette note'),c=el('button','bouton clair','Copier la note');j.href='jouer.html?note='+n.tour;c.type='button';c.onclick=async()=>{try{await navigator.clipboard.writeText(n.note);c.textContent='Copié'}catch{c.textContent='Copie impossible'}setTimeout(()=>c.textContent='Copier la note',1600)};f.append(j,c);li.append(f);listeNotes.append(li)}
+</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Snake</title>
+</head>
+<body>
+<h1>Snake</h1>
+<p>Score : <span id="score">0</span></p>
+<canvas id="jeu" width="340" height="340" style="border:1px solid black"></canvas>
+<p>Flèches du clavier pour bouger.</p>
+<script>
+const canvas = document.getElementById('jeu');
+const ctx = canvas.getContext('2d');
+const CASE = 20;      // taille d'une case en pixels
+const N = 17;         // 17 x 17 cases
+
+let serpent, direction, prochaine, pomme, score;
+
+function nouvellePomme() {
+  do {
+    pomme = {
+      x: Math.floor(Math.random() * N),
+      y: Math.floor(Math.random() * N)
+    };
+  } while (serpent.some(s => s.x === pomme.x && s.y === pomme.y));
+}
+
+function recommencer() {
+  serpent = [{ x: 8, y: 8 }];
+  direction = { x: 1, y: 0 };
+  prochaine = direction;
+  score = 0;
+  document.getElementById('score').textContent = score;
+  nouvellePomme();
+}
+
+function avancer() {
+  direction = prochaine;
+  const tete = { x: serpent[0].x + direction.x, y: serpent[0].y + direction.y };
+  const mur = tete.x < 0 || tete.y < 0 || tete.x >= N || tete.y >= N;
+  if (mur || serpent.some(s => s.x === tete.x && s.y === tete.y)) {
+    alert('Perdu ! Score : ' + score);
+    recommencer();
+    return;
+  }
+  serpent.unshift(tete);
+  if (tete.x === pomme.x && tete.y === pomme.y) {
+    score++;
+    document.getElementById('score').textContent = score;
+    nouvellePomme();
+  } else {
+    serpent.pop();
+  }
+}
+
+function dessiner() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = 'red';
+  ctx.fillRect(pomme.x * CASE, pomme.y * CASE, CASE, CASE);
+  ctx.fillStyle = 'green';
+  for (const s of serpent) ctx.fillRect(s.x * CASE, s.y * CASE, CASE, CASE);
+}
+
+const touches = {
+  ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+  ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }
+};
+document.addEventListener('keydown', e => {
+  const d = touches[e.key];
+  if (d && d.x !== -direction.x) prochaine = d;
+});
+
+recommencer();
+setInterval(() => { avancer(); dessiner(); }, 150);
+</script>
+</body>
+</html>

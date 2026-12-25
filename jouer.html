@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snake · Coquelicode</title>
+<link rel="icon" href="images/icone.png">
+<link rel="stylesheet" href="style.css">
+<style>
+html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column;background:var(--nuit);color:var(--creme)}
+.haut{display:flex;align-items:center;gap:8px;padding:7px 12px;min-height:50px;font-size:15px}.haut a,.haut button{background:none;border:0;text-decoration:none;font-weight:600;padding:7px 11px;border-radius:8px;white-space:nowrap}.haut a:hover,.haut button:hover{background:var(--marine)}
+.haut .milieu{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;min-width:0}.haut h1{font-size:19px;min-width:8.6ch;text-align:center;white-space:nowrap}.haut a[hidden]{display:inline-block;visibility:hidden}
+iframe{flex:1;border:0;width:100%;background:#fff;min-height:0}
+aside{position:fixed;right:0;top:50px;bottom:0;width:min(460px,100%);background:var(--papier);color:var(--nuit);padding:24px 26px 40px;overflow:auto;box-shadow:-14px 0 40px rgba(0,0,0,.35);font-size:15.5px}aside[hidden]{display:none}
+aside h2{font-size:23px}aside h3{font-size:17px;margin-top:18px}aside .fiche{color:var(--gris);margin:6px 0 16px}aside p,aside ul,aside ol{margin:10px 0}aside ul,aside ol{padding-left:20px}aside code{background:#efe6cd;border-radius:4px;padding:1px 5px;font-size:.92em;overflow-wrap:anywhere}aside pre{white-space:pre-wrap;font-size:13px}
+@media(max-width:640px){.haut{padding:5px 6px;gap:2px;font-size:14px}.haut a,.haut button{padding:7px 8px}.haut h1{font-size:16px}.long{display:none}}
+</style>
+</head>
+<body>
+<div class="haut"><a href="index.html#tours">← <span class="long">Toutes les versions</span></a>
+  <div class="milieu"><a id="avant" aria-label="Version précédente">◀</a><h1 id="titre"></h1><a id="apres" aria-label="Version suivante">▶</a></div>
+  <button id="refaire" type="button">↻ <span class="long">Recommencer</span></button><button id="mot" type="button" aria-expanded="false">Claude<span class="long"> a écrit…</span></button></div>
+<iframe id="cadre" title="Le jeu" allow="autoplay *; fullscreen *; gamepad *; clipboard-write *; web-share *"></iframe>
+<aside id="panneau" hidden></aside>
+<script src="donnees/donnees.js"></script>
+<script>
+const q=new URLSearchParams(location.search), borne=(x,a,b)=>Math.min(b,Math.max(a,Math.round(+x)||a)), $=i=>document.getElementById(i), n3=n=>String(n).padStart(3,'0');
+let v; // version choisie
+if(q.has('tour')){const n=borne(q.get('tour'),1,100);v={id:'tour-'+n3(n),titre:'Tour '+n,f:`jeux/${n3(n)}.html`,d:TOURS[n-1],av:n>1?'?tour='+(n-1):'?depart',ap:n<100?'?tour='+(n+1):null}}
+else if(q.has('note')){const n=borne(q.get('note'),1,5);v={id:'note-'+n,titre:'Note '+n+' / 5',f:`cinq-notes/${n3(n)}.html`,d:NOTES[n-1],av:n>1?'?note='+(n-1):'?depart',ap:n<5?'?note='+(n+1):null}}
+else v={id:'depart',titre:'Le départ',f:'depart/index.html',d:null,av:null,ap:'?tour=1'};
+document.title=v.titre+' · Snake · Coquelicode'; $('titre').textContent=v.titre;
+for(const [i,h] of [['avant',v.av],['apres',v.ap]]) h?$(i).href='jouer.html'+h:$(i).hidden=true;
+// Chaque version garde son record à part. Les fichiers des jeux ne sont pas modifiés.
+const cloison=`<script>(()=>{const p=${JSON.stringify(v.id+'/')},S=Storage.prototype,{getItem:g,setItem:s,removeItem:r}=S;S.getItem=function(k){return g.call(this,p+k)};S.setItem=function(k,x){return s.call(this,p+k,x)};S.removeItem=function(k){return r.call(this,p+k)}})()<\/script>`;
+let code=null; const cadre=$('cadre'), focus=()=>{cadre.focus();try{cadre.contentWindow.focus()}catch{}};
+cadre.addEventListener('load',focus);
+const lancer=()=>{if(code!==null)cadre.srcdoc=code;else cadre.src=v.f};
+fetch(v.f).then(r=>r.ok?r.text():Promise.reject()).then(t=>{code=t.replace(/^\s*(<!doctype[^>]*>)?/i,m=>(m.trim()||'<!doctype html>')+cloison)}).catch(()=>{}).finally(lancer);
+$('refaire').onclick=()=>{if(code!==null){cadre.srcdoc='';requestAnimationFrame(lancer)}else cadre.src=v.f};
+// La réponse de Claude, en texte simple mis en forme
+const ech=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])), ligne=s=>ech(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<em>$2</em>');
+function forme(md){let h='',l=null;const fin=()=>{if(l){h+=`</${l}>`;l=null}};let tab=[];const finTab=()=>{if(tab.length){h+='<pre>'+ech(tab.join('\n'))+'</pre>';tab=[]}};
+  for(const x of md.split('\n')){let m;if(/^\s*\|/.test(x)){fin();tab.push(x.trim());continue}finTab();if(!x.trim()){continue}
+    if(m=x.match(/^#+\s+(.*)/)){fin();h+='<h3>'+ligne(m[1])+'</h3>'}else if(m=x.match(/^\s*[-*]\s+(.*)/)){if(l!=='ul'){fin();h+='<ul>';l='ul'}h+='<li>'+ligne(m[1])+'</li>'}else if(m=x.match(/^\s*\d+\.\s+(.*)/)){if(l!=='ol'){fin();h+='<ol>';l='ol'}h+='<li>'+ligne(m[1])+'</li>'}else{fin();h+='<p>'+ligne(x)+'</p>'}}
+  fin();finTab();return h}
+const p=$('panneau');
+if(v.d){const e=v.d.cout_usd/1.0695;p.innerHTML='<h2>Ce que Claude a écrit</h2><p class="fiche">'+[v.d.lignes.toLocaleString('fr-FR')+' lignes',v.d.minutes.toLocaleString('fr-FR',{maximumFractionDigits:1})+' min','≈ '+e.toLocaleString('fr-FR',{style:'currency',currency:'EUR'})].join(' · ')+'</p>'+(v.d.note?'<h3>Ma note</h3><p>'+ech(v.d.note)+'</p><h3>Sa réponse</h3>':'')+forme(v.d.reponse);
+  $('mot').onclick=()=>{p.hidden=!p.hidden;$('mot').setAttribute('aria-expanded',!p.hidden);if(p.hidden)focus()}}
+else $('mot').style.visibility='hidden';
+</script>
+</body>
+</html>
